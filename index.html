@@ -94,6 +94,7 @@ main{padding:clamp(18px,3vw,40px);max-width:1240px;width:100%}
       <div class="qr"><input type="date" name="date" aria-label="Date"><button type="button" class="btn" data-do="1">Add</button></div>
       <div class="qmsg" id="qmsg"></div></div>
     <nav class="nav" id="nav"></nav>
+    <button class="chpin" id="bkup" type="button">Backup / Restore</button>
     <button class="chpin" id="chpin" type="button">Change entry code</button>
     <div class="sync" id="sync">Loading…</div>
   </aside>
@@ -294,6 +295,9 @@ select.mday2{background:transparent;border:2px solid transparent;border-radius:5
 .post.flash{background:#fff8d6;border-radius:8px;transition:background .6s}
 .chpin{margin-top:auto;background:none;border:2px solid rgba(244,236,216,.35);color:var(--cream);border-radius:6px;padding:8px 10px;font-weight:700;font-size:13px;min-height:40px}
 .chpin+.sync{margin-top:6px}
+.chpin+.chpin{margin-top:6px}
+.bk textarea{width:100%;min-height:110px;font:12px/1.4 ui-monospace,monospace;background:#fff8e8;border:2px solid #c9bd9e;border-radius:6px;padding:8px;color:#0d1a5c}
+.bk h4{margin:6px 0 2px;font-size:16px}.bk p{margin:0 0 6px;font-size:14px}
 .nsep{flex-basis:100%;height:2px;background:rgba(244,236,216,.25);margin:6px 4px}
 .nico{width:20px;height:20px;flex:none;color:var(--cream)}
 .nav button.on .nico{color:#0d1a5c}
@@ -1118,6 +1122,25 @@ $('#pinf').addEventListener('submit',async e=>{e.preventDefault();const L=getLoc
   if(tries>=MAXTRY){setLock({tries:0,until:Date.now()+LOCKMS});showLock()}else{setLock({tries});$('#pinmsg').textContent=`Wrong code. ${MAXTRY-tries} tr${MAXTRY-tries===1?'y':'ies'} left.`}});
 showLock();setTimeout(()=>{const i=$('#pin');if(i&&!i.disabled)i.focus()},100);
 document.addEventListener('keydown',e=>{if(e.key==='Escape')hideDlg()});
+function openBackup(){
+  const data=JSON.stringify({workspaceBackup:1,at:new Date().toISOString(),meta,pdata});
+  const box=$('#dbox');box.classList.add('big');
+  box.innerHTML=`<div class="bigtop"><h3>Backup / Restore</h3><button class="xbtn" data-close="1" aria-label="Close">×</button></div>
+  <div class="bk"><h4>1. Copy everything from here</h4><p>All your pages, calendars, budget, gym, journal and inventory as one block of text.</p>
+  <textarea id="bkout" readonly>${esc(data)}</textarea><div class="acts" style="justify-content:flex-start"><button class="btn" data-bkcopy="1">Copy backup</button><span id="bkmsg" style="font-weight:800;align-self:center"></span></div>
+  <h4>2. Paste a backup here to load it</h4><p>This replaces everything on this copy of Work Space with the backup.</p>
+  <textarea id="bkin" placeholder="Paste your backup here…"></textarea><div class="acts" style="justify-content:flex-start"><button class="btn" data-bkload="1">Restore from backup</button><span id="bkerr" style="font-weight:800;color:var(--red);align-self:center"></span></div></div>`;
+  showDlg();
+  box.onclick=async e=>{
+    if(e.target.closest('[data-close]')){hideDlg();return}
+    if(e.target.closest('[data-bkcopy]')){const t=$('#bkout');t.focus();t.select();let ok=false;try{await navigator.clipboard.writeText(t.value);ok=true}catch(_){try{ok=document.execCommand('copy')}catch(__){}}
+      $('#bkmsg').textContent=ok?'✓ Copied':'Select all the text above and copy it';return}
+    if(e.target.closest('[data-bkload]')){let b;try{b=JSON.parse($('#bkin').value.trim())}catch(_){$('#bkerr').textContent="That doesn't look like a Work Space backup.";return}
+      if(!b||!b.meta||!Array.isArray(b.meta.pages)||typeof b.pdata!=='object'){$('#bkerr').textContent="That doesn't look like a Work Space backup.";return}
+      askSure('Replace everything here with this backup?',()=>{meta=Object.assign({pages:[],events:[],stamps:{}},b.meta);pdata={};for(const k in b.pdata)pdata[k]=Object.assign(blank(),b.pdata[k]);
+        saveMeta();for(const k in pdata)savePage(k);render();setSync('Backup restored')});return}
+  };
+}
 function changePin(){
   const box=$('#dbox');box.classList.remove('big');
   box.innerHTML=`<h3>Change entry code</h3><div id="cpf" style="display:flex;flex-direction:column;gap:10px">
@@ -1262,6 +1285,7 @@ function deletePage(){const p=pageOf(view.page);
 /* ---------- load ---------- */
 $('[data-quick] [name=date]').value=todayS();
 $('#chpin').onclick=changePin;
+$('#bkup').onclick=openBackup;
 try{const s=JSON.parse(localStorage.getItem(LS)||'null');if(s&&s.meta){meta=s.meta;pdata=s.pdata||{}}}catch(e){}
 render();
 (async()=>{
